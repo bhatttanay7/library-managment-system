@@ -1,0 +1,160 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --animate-fade-up: fadeUp 380ms ease both;
+  --animate-shimmer: shimmer 1.3s ease infinite;
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes shimmer {
+    to { background-position: -200% 0; }
+  }
+}
+
+@utility fade-up {
+  animation: var(--animate-fade-up);
+}
+
+@utility shimmer {
+  background-image: linear-gradient(90deg, #eceeea 25%, #f5f6f3 50%, #eceeea 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+@utility lms-theme {
+  background-color: var(--lms-background-color, #f6f7f4);
+  color: var(--lms-text-color, #20251f);
+}
+
+@utility lms-primary {
+  background-color: var(--lms-primary-color, #2e4737);
+  color: #fff;
+}
+
+@utility lms-header-bg {
+  background-color: color-mix(in srgb, var(--lms-background-color, #f6f7f4) 90%, transparent);
+}
+
+@utility lms-nav-active {
+  background-color: color-mix(in srgb, var(--lms-primary-color, #2e4737) 8%, white);
+  color: color-mix(in srgb, var(--lms-primary-color, #2e4737) 88%, black);
+}
+
+@layer base {
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid #6b876e;
+    outline-offset: 2px;
+  }
+
+  :where(button, a):not(:disabled) {
+    cursor: pointer;
+  }
+
+  .dark :where(input, select, textarea) {
+    color-scheme: dark;
+  }
+
+  .dark select option {
+    background: #202720;
+    color: #e9eee8;
+  }
+
+  .dark .swal2-popup {
+    border: 1px solid #354136;
+    background: #202720;
+    color: #e9eee8;
+  }
+
+  .dark .swal2-title {
+    color: #e9eee8;
+  }
+
+  .dark .swal2-html-container {
+    color: #b8c1b7;
+  }
+
+}
+
+@layer utilities {
+  .lms-quiet-button {
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .dark .lms-quiet-button {
+    border-color: #3b493d;
+    background-color: #202720;
+    color: #d0d9cf;
+  }
+
+  .dark .lms-quiet-button:hover {
+    border-color: #526653;
+    background-color: #29332b;
+    color: #eef5ed;
+  }
+
+  .dark .lms-theme {
+    background-color: #161b17;
+    color: #e9eee8;
+  }
+
+  .dark .lms-header-bg {
+    background-color: rgb(22 27 23 / 90%);
+  }
+
+  .dark .lms-nav-active {
+    background-color: color-mix(in srgb, var(--lms-primary-color, #2e4737) 90%, #202720);
+    color: #d7ead8;
+  }
+
+  .lms-primary:hover {
+    filter: brightness(1.08);
+  }
+
+  .lms-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #b8c2b6 transparent;
+  }
+
+  .dark .lms-sidebar-scroll {
+    scrollbar-color: #536154 transparent;
+  }
+
+  .dark [class~="text-[#858b83]"],
+  .dark [class~="text-[#8b918b]"],
+  .dark [class~="text-[#8c928b]"],
+  .dark [class~="text-[#727a72]"],
+  .dark [class~="text-[#738074]"],
+  .dark [class~="text-[#758071]"],
+  .dark [class~="text-[#7f867e]"],
+  .dark [class~="text-[#828880]"],
+  .dark [class~="text-[#8b918a]"],
+  .dark [class~="text-[#929790]"],
+  .dark [class~="text-[#929890]"],
+  .dark [class~="text-[#939a92]"],
+  .dark [class~="text-[#969c95]"],
+  .dark [class~="text-[#979c95]"],
+  .dark [class~="text-[#a1a69f]"],
+  .dark [class~="text-[#9ba198]"],
+  .dark [class~="text-[#a2a7a0]"],
+  .dark [class~="text-[#a5aca5]"],
+  .dark [class~="text-[#a7aca5]"],
+  .dark [class~="text-[#838a82]"],
+  .dark [class~="text-[#7b827b]"] {
+    color: #aab5aa;
+  }
+
+  .dark button:enabled:hover {
+    filter: brightness(1.08);
+  }
+
+  .dark [class~="text-[#536d58]"],
+  .dark [class~="text-[#607967]"],
+  .dark [class~="text-[#385843]"] {
+    color: #a9c9aa;
+  }
+}

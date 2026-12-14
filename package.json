@@ -1,0 +1,37 @@
+{
+  "name": "lms-library-management-system",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "vite --host 0.0.0.0",
+    "dev:server": "node --watch server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "db:init": "node server/db/init.js",
+    "db:reset": "node server/db/init.js --reset"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "latest",
+    "@tailwindcss/vite": "latest",
+    "@vite-pwa/assets-generator": "latest",
+    "@fastify/cors": "latest",
+    "@fastify/static": "latest",
+    "@fastify/formbody": "latest",
+    "fastify": "latest",
+    "dotenv": "latest",
+    "lucide-react": "latest",
+    "pg": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-router-dom": "latest",
+    "sweetalert2": "latest",
+    "vite": "latest",
+    "vite-plugin-pwa": "latest",
+    "sonner": "latest"
+  },
+  "devDependencies": {
+    "concurrently": "latest"
+  }
+}
