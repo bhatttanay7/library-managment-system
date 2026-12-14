@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Activity, ArrowDownLeft, ArrowUpRight, BookMarked, BookOpen, BookPlus, ChartNoAxesColumn, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, LayoutDashboard, Library, LoaderCircle, LogIn, LogOut, Menu, Moon, Palette, Plus, Search, Settings2, ShieldCheck, Sun, Users, X } from 'lucide-react'
 import { Toaster, toast } from 'sonner'
 import Swal from 'sweetalert2'
@@ -23,9 +23,10 @@ const defaultMenus = [
 
 async function api(path, options = {}) {
   const token = localStorage.getItem('lms_token')
+  const headers = { ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers }
   const response = await fetch(`/api${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+    headers,
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(data.error || 'The request could not be completed.')
@@ -35,6 +36,7 @@ async function api(path, options = {}) {
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
+  const navigate = useNavigate()
   useEffect(() => {
     if (!localStorage.getItem('lms_token')) { setReady(true); return }
     api('/auth/me').then((data) => setUser(data.user)).catch(() => localStorage.removeItem('lms_token')).finally(() => setReady(true))
@@ -45,7 +47,7 @@ function AuthProvider({ children }) {
     setUser(result.user)
     return result.user
   }
-  const signOut = () => { localStorage.removeItem('lms_token'); setUser(null); toast.success('Signed out') }
+  const signOut = () => { localStorage.removeItem('lms_token'); setUser(null); navigate('/register', { replace: true }); toast.success('Signed out') }
   return <AuthContext.Provider value={{ user, ready, signIn, signOut, setUser }}>{children}</AuthContext.Provider>
 }
 
@@ -58,13 +60,28 @@ function App() {
   return <AuthProvider><div style={themeVariables} className={dark ? 'dark min-h-screen' : 'min-h-screen'}><Routes>
     <Route path="/login" element={<AuthPage mode="login"/>}/><Route path="/register" element={<AuthPage mode="register"/>}/>
     <Route element={<AppShell dark={dark} toggleTheme={toggleTheme}/> }>
-      <Route index element={<Dashboard/>}/><Route path="books" element={<CatalogPage/>}/><Route path="books/:id" element={<BookDetail/>}/>
-      <Route path="my-books" element={<MyBooks/>}/><Route path="admin/loans" element={<AdminOnly><LoanBoard/></AdminOnly>}/>
+      <Route index element={<HomeRoute/>}/><Route path="books" element={<CatalogPage/>}/><Route path="books/:id" element={<BookDetail/>}/>
+      <Route path="my-books" element={<MemberOnly><MyBooks/></MemberOnly>}/><Route path="admin/loans" element={<AdminOnly><LoanBoard/></AdminOnly>}/>
       <Route path="admin/books" element={<AdminOnly><CatalogPage manage/></AdminOnly>}/><Route path="admin/members" element={<AdminOnly><MembersPage/></AdminOnly>}/>
       <Route path="admin/reports" element={<AdminOnly><ReportsPage/></AdminOnly>}/><Route path="admin/settings" element={<AdminOnly><AdminSettings theme={theme} setTheme={setTheme}/></AdminOnly>}/><Route path="settings" element={<SettingsPage/>}/>
-      <Route path="*" element={<Dashboard/>}/>
+      <Route path="*" element={<HomeRoute/>}/>
     </Route>
   </Routes><Toaster position="bottom-right" richColors theme={dark ? 'dark' : 'light'}/></div></AuthProvider>
+}
+
+function HomeRoute() {
+  const { user, ready } = useAuth()
+  if (!ready) return <Loading/>
+  return user ? <Dashboard/> : <Navigate to="/register" replace/>
+}
+
+function MemberOnly({ children }) {
+  const { user, ready } = useAuth()
+  const location = useLocation()
+  if (!ready) return <Loading/>
+  if (!user) return <Navigate to="/register" state={{ from: location.pathname }} replace/>
+  if (user.role === 'admin') return <Navigate to="/" replace/>
+  return children
 }
 
 function AppShell({ dark, toggleTheme }) {
@@ -177,7 +194,7 @@ function BookDetail() {
 function MyBooks() {
   const [page, setPage] = useState(1); const { data, loading, error, reload } = usePaged('/loans', { page, limit: 12 })
   const cancel = async (loan) => { const answer = await Swal.fire({ title: 'Cancel this request?', text: loan.book_title, icon: 'question', showCancelButton: true, confirmButtonText: 'Cancel request', confirmButtonColor: '#385843' }); if (!answer.isConfirmed) return; try { await api(`/loans/${loan.id}/cancel`, { method: 'PATCH' }); toast.success('Request canceled'); reload() } catch (err) { toast.error(err.message) } }
-  return <><PageHead eyebrow="Member space" title="My book requests" description="See the status of books you have requested or borrowed." action={<Button to="/books"><BookOpen size={15}/> Browse collection</Button>}/>{error && <p className="mb-4 text-xs text-[#a34e42]">{error}</p>}{loading ? <Loading/> : <div className="space-y-3">{data?.items?.map((loan, i) => <div key={loan.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e9ebe6] bg-white p-4 dark:border-[#354136] dark:bg-[#202720] md:px-5"><div className={`grid size-10 shrink-0 place-items-center rounded-xl ${palette[i % palette.length]} text-[#617062]`}><BookOpen size={18}/></div><div className="min-w-0 flex-1"><div className="truncate text-[12px] font-medium">{loan.book_title}</div><div className="mt-1 text-[10px] text-[#8b918a]">{loan.request_type === 'offline' ? 'Added at library' : 'Online request'} · Requested {new Date(loan.requested_at).toLocaleDateString()}</div></div><span className={`rounded-full px-3 py-1.5 text-[10px] capitalize ${loan.status === 'pending' ? 'bg-[#f7efdd] text-[#96733b]' : loan.status === 'borrowed' ? 'bg-[#e8eaf1] text-[#70789a]' : 'bg-[#eff4ee] text-[#628168]'}`}>{loan.status}</span>{loan.status === 'pending' && <button onClick={() => cancel(loan)} className="rounded-lg border border-[#e4e8e1] px-3 py-2 text-[10px] text-[#a2786d]">Cancel</button>}</div>)}{!data?.items?.length && <Empty title="No book requests yet" text="Browse books and request one to start."/>}</div>}<Pagination data={data} onPage={setPage}/></>
+  return <><PageHead eyebrow="Member space" title="My book requests" description="See the status of books you have requested or borrowed." action={<Button to="/books"><BookOpen size={15}/> Browse collection</Button>}/>{error && <p className="mb-4 text-xs text-[#a34e42]">{error}</p>}{loading ? <Loading/> : <div className="space-y-3">{data?.items?.map((loan, i) => <div key={loan.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e9ebe6] bg-white p-4 dark:border-[#354136] dark:bg-[#202720] md:px-5"><div className={`grid size-10 shrink-0 place-items-center rounded-xl ${palette[i % palette.length]} text-[#617062]`}><BookOpen size={18}/></div><div className="min-w-0 flex-1"><div className="truncate text-[12px] font-medium">{loan.book_title}</div><div className="mt-1 text-[10px] text-[#8b918a]">{loan.request_type === 'offline' ? 'Added at library' : 'Online request'} · Requested {new Date(loan.requested_at).toLocaleDateString()}</div></div><span className={`rounded-full px-3 py-1.5 text-[10px] capitalize ${loan.status === 'pending' ? 'bg-[#f7efdd] text-[#96733b]' : loan.status === 'borrowed' ? 'bg-[#e8eaf1] text-[#70789a]' : 'bg-[#eff4ee] text-[#628168]'}`}>{loan.status === 'rejected' ? 'Cancelled' : loan.status}</span>{loan.status === 'pending' && <button onClick={() => cancel(loan)} className="rounded-lg border border-[#e4e8e1] px-3 py-2 text-[10px] text-[#a2786d]">Cancel</button>}</div>)}{!data?.items?.length && <Empty title="No book requests yet" text="Browse books and request one to start."/>}</div>}<Pagination data={data} onPage={setPage}/></>
 }
 
 function LoanBoard() {
@@ -254,19 +271,20 @@ function MenuMaster() {
 }
 
 function SettingsPage() {
-  const { user, setUser } = useAuth(); const [saving, setSaving] = useState(false)
+  const { user, setUser } = useAuth(); const [saving, setSaving] = useState(false); const [passwordSaving, setPasswordSaving] = useState(false)
   const save = async (event) => { event.preventDefault(); setSaving(true); const values = Object.fromEntries(new FormData(event.currentTarget).entries()); try { const result = await api('/auth/profile', { method: 'PATCH', body: JSON.stringify(values) }); setUser(result.user); toast.success('Profile updated') } catch (err) { toast.error(err.message) } finally { setSaving(false) } }
+  const changePassword = async (event) => { event.preventDefault(); const form = event.currentTarget; const values = Object.fromEntries(new FormData(form).entries()); if (values.new_password !== values.confirm_password) { toast.error('The new passwords do not match.'); return } setPasswordSaving(true); try { await api('/auth/password', { method: 'PATCH', body: JSON.stringify(values) }); form.reset(); toast.success('Password changed successfully') } catch (err) { toast.error(err.message) } finally { setPasswordSaving(false) } }
   if (!user) return <div className="rounded-2xl border border-[#e9ebe6] bg-white p-7 dark:border-[#354136] dark:bg-[#202720]"><PageHead eyebrow="Settings" title="Your account" description="Sign in to edit your library account."/><Button to="/login">Sign in</Button></div>
-  const input = 'mt-1 w-full rounded-xl border border-[#e3e7e0] bg-white px-3 py-2.5 text-[11px] outline-none dark:border-[#354136] dark:bg-[#202720]'
-  return <><PageHead eyebrow="Preferences" title="Account settings" description="Manage your member profile and account details."/><form onSubmit={save} className="max-w-xl rounded-2xl border border-[#e9ebe6] bg-white p-5 dark:border-[#354136] dark:bg-[#202720]"><label className="mb-4 block text-[10px] font-medium">Full name<input name="name" required defaultValue={user.name} className={input}/></label><label className="mb-4 block text-[10px] font-medium">Email address<input disabled value={user.email} className={`${input} opacity-60`}/></label><label className="mb-5 block text-[10px] font-medium">Phone number<input name="phone" placeholder="Optional" className={input}/></label><Button type="submit" disabled={saving}>{saving && <LoaderCircle size={14} className="animate-spin"/>}Save profile</Button></form></>
+  const input = 'mt-1 w-full rounded-xl border border-[#e3e7e0] bg-white px-3 py-2.5 text-[12px] text-[#20251f] outline-none placeholder:text-[#929890] focus:border-[#92a995] dark:border-[#354136] dark:bg-[#29332b] dark:text-[#e9eee8] dark:placeholder:text-[#929f92]'
+  return <><PageHead eyebrow="Preferences" title="Account settings" description="Manage your member profile, contact details and password."/><div className="grid max-w-3xl gap-5"><form onSubmit={save} className="rounded-2xl border border-[#e9ebe6] bg-white p-5 dark:border-[#354136] dark:bg-[#202720]"><h2 className="mb-4 text-sm font-semibold">Profile details</h2><label className="mb-4 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">Full name<input name="name" required defaultValue={user.name} autoComplete="name" className={input}/></label><label className="mb-4 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">Email address<input disabled value={user.email} className={`${input} opacity-65`}/></label><label className="mb-5 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="Optional" defaultValue={user.phone || ''} className={input}/></label><Button type="submit" disabled={saving}>{saving && <LoaderCircle size={14} className="animate-spin"/>}Save profile</Button></form><form onSubmit={changePassword} className="rounded-2xl border border-[#e9ebe6] bg-white p-5 dark:border-[#354136] dark:bg-[#202720]"><h2 className="text-sm font-semibold">Change password</h2><p className="mt-1 mb-4 text-[11px] text-[#858b83] dark:text-[#aab5aa]">Choose a new password with at least 10 characters.</p><label className="mb-4 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">Current password<input name="current_password" type="password" autoComplete="current-password" required className={input}/></label><label className="mb-4 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">New password<input name="new_password" type="password" minLength="10" maxLength="200" autoComplete="new-password" required className={input}/></label><label className="mb-5 block text-[11px] font-medium text-[#424a42] dark:text-[#dce4db]">Confirm new password<input name="confirm_password" type="password" minLength="10" maxLength="200" autoComplete="new-password" required className={input}/></label><Button type="submit" disabled={passwordSaving}>{passwordSaving && <LoaderCircle size={14} className="animate-spin"/>}Change password</Button></form></div></>
 }
 
 function AuthPage({ mode }) {
   const isRegister = mode === 'register'; const { user, ready, signIn } = useAuth(); const navigate = useNavigate(); const location = useLocation(); const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   useEffect(() => { if (ready && user) navigate('/', { replace: true }) }, [ready, user, navigate])
   const submit = async (event) => { event.preventDefault(); setBusy(true); setError(''); const values = Object.fromEntries(new FormData(event.currentTarget).entries()); try { await signIn(isRegister ? '/auth/register' : '/auth/login', values); toast.success(isRegister ? 'Your library account is ready' : 'Welcome back'); navigate(location.state?.from || '/', { replace: true }) } catch (err) { setError(err.message) } finally { setBusy(false) } }
-  const input = 'mt-1 w-full rounded-xl border border-[#e3e7e0] bg-white px-3 py-3 text-[12px] outline-none focus:border-[#92a995]'
-  return <div className="lms-theme grid min-h-screen place-items-center p-5"><div className="w-full max-w-[420px] rounded-2xl border border-[#e9ebe6] bg-white p-6 dark:border-[#354136] dark:bg-[#202720] md:p-8"><Link to="/" className="mb-8 flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#263b31] text-white"><Library size={18}/></span><span className="text-sm font-semibold">LMS · Library Management</span></Link><div className="mb-6"><div className="mb-2 text-[10px] font-semibold uppercase tracking-[.13em] text-[#7f9581]">{isRegister ? 'Join your library' : 'Member access'}</div><h1 className="text-2xl font-semibold">{isRegister ? 'Create an account' : 'Welcome back'}</h1><p className="mt-2 text-xs text-[#858b83]">{isRegister ? 'Register to request books and track your reading.' : 'Sign in to manage your requests and account.'}</p></div><form onSubmit={submit} className="space-y-4">{isRegister && <><label className="block text-[10px] font-medium">Full name<input name="name" required minLength="2" autoComplete="name" className={input}/></label><label className="block text-[10px] font-medium">Phone number <span className="text-[#929890]">(optional)</span><input name="phone" autoComplete="tel" className={input}/></label></>}<label className="block text-[10px] font-medium">Email<input name="email" type="email" required autoComplete="email" className={input}/></label><label className="block text-[10px] font-medium">Password<input name="password" type="password" required minLength={isRegister ? 10 : 1} autoComplete={isRegister ? 'new-password' : 'current-password'} className={input}/>{isRegister && <span className="mt-1 block text-[9px] text-[#929890]">Use at least 10 characters.</span>}</label>{error && <p role="alert" className="rounded-xl bg-[#f7eeeb] p-3 text-[10px] text-[#a2786d]">{error}</p>}<Button type="submit" disabled={busy}>{busy && <LoaderCircle size={14} className="animate-spin"/>}{isRegister ? 'Create account' : 'Sign in'}</Button></form><p className="mt-6 text-center text-[11px] text-[#858b83]">{isRegister ? 'Already a member?' : 'New to the library?'} <Link className="font-medium text-[#536d58]" to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p></div></div>
+  const input = 'mt-1.5 w-full rounded-xl border border-[#dce2da] bg-white px-3.5 py-3 text-[13px] text-[#20251f] caret-[#385843] outline-none placeholder:text-[#929890] transition focus:border-[#78987d] focus:ring-2 focus:ring-[#78987d]/15 dark:border-[#465448] dark:bg-[#29332b] dark:text-[#f0f4ee] dark:placeholder:text-[#929f92]'
+  return <main className="lms-theme grid min-h-screen place-items-center px-4 py-8 sm:px-6"><section className="my-auto w-full max-w-[460px] rounded-3xl border border-[#e1e6df] bg-white p-6 shadow-[0_18px_55px_rgba(25,39,29,.08)] dark:border-[#354136] dark:bg-[#202720] sm:p-9"><Link to="/" className="mb-8 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#263b31] text-white"><Library size={19}/></span><span><span className="block text-sm font-semibold">LMS<span className="text-[#6a8d72]">.</span></span><span className="block text-[9px] uppercase tracking-[.12em] text-[#858b83] dark:text-[#aab5aa]">Library management</span></span></Link><div className="mb-7"><div className="mb-2 text-[10px] font-semibold uppercase tracking-[.15em] text-[#65836a] dark:text-[#9dc2a0]">{isRegister ? 'Join your library' : 'Member access'}</div><h1 className="text-[26px] font-semibold tracking-[-.03em]">{isRegister ? 'Create an account' : 'Welcome back'}</h1><p className="mt-2 text-[13px] leading-relaxed text-[#687168] dark:text-[#b3beb2]">{isRegister ? 'Register to request books and keep track of your reading.' : 'Sign in to manage your requests and account.'}</p></div><form onSubmit={submit} className="space-y-4">{isRegister && <><label className="block text-[11px] font-semibold text-[#424a42] dark:text-[#dce4db]">Full name<input name="name" required minLength="2" autoComplete="name" placeholder="Your full name" className={input}/></label><label className="block text-[11px] font-semibold text-[#424a42] dark:text-[#dce4db]">Phone number <span className="font-normal text-[#858b83] dark:text-[#aab5aa]">(optional)</span><input name="phone" type="tel" autoComplete="tel" placeholder="e.g. +1 555 123 4567" className={input}/></label></>}<label className="block text-[11px] font-semibold text-[#424a42] dark:text-[#dce4db]">Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={input}/></label><label className="block text-[11px] font-semibold text-[#424a42] dark:text-[#dce4db]">Password<input name="password" type="password" required minLength={isRegister ? 10 : 1} autoComplete={isRegister ? 'new-password' : 'current-password'} placeholder={isRegister ? 'At least 10 characters' : 'Enter your password'} className={input}/>{isRegister && <span className="mt-1.5 block text-[10px] font-normal text-[#687168] dark:text-[#aab5aa]">Use at least 10 characters.</span>}</label>{error && <p role="alert" className="rounded-xl border border-[#efd7d1] bg-[#fcf2ef] p-3 text-[12px] text-[#943f34] dark:border-[#6a3c35] dark:bg-[#382623] dark:text-[#f0b7ac]">{error}</p>}<Button type="submit" disabled={busy}>{busy && <LoaderCircle size={14} className="animate-spin"/>}{isRegister ? 'Create account' : 'Sign in'}</Button></form><p className="mt-7 text-center text-[12px] text-[#687168] dark:text-[#b3beb2]">{isRegister ? 'Already a member?' : 'New to the library?'} <Link className="font-semibold text-[#385843] hover:underline dark:text-[#acd0ad]" to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p></section></main>
 }
 
 export default App

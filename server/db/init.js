@@ -20,11 +20,13 @@ const defaultMenus = [
 const migrate = async () => {
   await pool.query(schema)
   await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32);
     ALTER TABLE members ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
     ALTER TABLE members ADD COLUMN IF NOT EXISTS phone VARCHAR(32);
     ALTER TABLE members ADD COLUMN IF NOT EXISTS address TEXT;
     ALTER TABLE members ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
     CREATE UNIQUE INDEX IF NOT EXISTS members_user_id_unique ON members(user_id);
+    UPDATE users u SET phone=m.phone FROM members m WHERE m.user_id=u.id AND u.phone IS NULL AND m.phone IS NOT NULL;
 
     ALTER TABLE books ADD COLUMN IF NOT EXISTS description TEXT;
     ALTER TABLE books ADD COLUMN IF NOT EXISTS published_year SMALLINT;

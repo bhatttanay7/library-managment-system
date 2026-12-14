@@ -20,7 +20,7 @@ const fail = (reply, error) => {
   const message = error.code === '23505' ? 'That record already exists.' : status === 500 ? 'Something went wrong.' : error.message
   return reply.code(status).send({ error: message })
 }
-const cleanUser = ({ id, email, full_name, role, created_at }) => ({ id, email, name: full_name, role, created_at })
+const cleanUser = ({ id, email, full_name, role, created_at, phone = null }) => ({ id, email, name: full_name, role, created_at, phone })
 const defaultTheme = { primary: '#2e4737', background: '#f6f7f4', text: '#20251f' }
 const menuPaths = new Set(['/', '/books', '/my-books', '/admin/loans', '/admin/books', '/admin/members', '/admin/reports', '/settings', '/admin/settings'])
 const menuIcons = new Set(['LayoutDashboard', 'BookOpen', 'BookMarked', 'Activity', 'BookPlus', 'Users', 'ChartNoAxesColumn', 'Settings2', 'Palette', 'Library'])
@@ -28,7 +28,7 @@ const getUser = async (request) => {
   const header = request.headers.authorization || ''
   const payload = header.startsWith('Bearer ') ? readToken(header.slice(7)) : null
   if (!payload) return null
-  const result = await db('SELECT id,email,full_name,role,created_at FROM users WHERE id=$1 AND is_active=TRUE', [payload.sub])
+  const result = await db('SELECT id,email,full_name,role,created_at,phone FROM users WHERE id=$1 AND is_active=TRUE', [payload.sub])
   return result.rows[0] || null
 }
 const requireUser = async (request, reply) => {
@@ -65,8 +65,8 @@ app.post('/api/auth/register', async (request, reply) => {
   try {
     await client.query('BEGIN')
     const created = await client.query(
-      "INSERT INTO users(email,full_name,password_hash,role) VALUES($1,$2,$3,'member') RETURNING id,email,full_name,role,created_at",
-      [email, name, await hashPassword(password)],
+      "INSERT INTO users(email,full_name,phone,password_hash,role) VALUES($1,$2,$3,$4,'member') RETURNING id,email,full_name,role,created_at,phone",
+      [email, name, phone, await hashPassword(password)],
     )
     const user = created.rows[0]
     await client.query(
@@ -85,7 +85,7 @@ app.post('/api/auth/login', async (request, reply) => {
   const email = String(request.body?.email || '').trim().toLowerCase()
   const password = String(request.body?.password || '')
   try {
-    const result = await db('SELECT id,email,full_name,role,password_hash,created_at,is_active FROM users WHERE email=$1', [email])
+    const result = await db('SELECT id,email,full_name,role,password_hash,created_at,is_active,phone FROM users WHERE email=$1', [email])
     const user = result.rows[0]
     if (!user || !user.is_active || !(await verifyPassword(password, user.password_hash))) {
       return reply.code(401).send({ error: 'Email or password is incorrect.' })
@@ -101,10 +101,25 @@ app.patch('/api/auth/profile', { preHandler: requireUser }, async (request, repl
   const phone = String(request.body?.phone || '').trim() || null
   if (name.length < 2 || name.length > 180) return reply.code(400).send({ error: 'Enter a name between 2 and 180 characters.' })
   try {
-    await db('UPDATE users SET full_name=$1,updated_at=NOW() WHERE id=$2', [name, request.user.id])
+    await db('UPDATE users SET full_name=$1,phone=$2,updated_at=NOW() WHERE id=$3', [name, phone, request.user.id])
     await db('UPDATE members SET name=$1,phone=$2 WHERE user_id=$3', [name, phone, request.user.id])
-    const user = (await db('SELECT id,email,full_name,role,created_at FROM users WHERE id=$1', [request.user.id])).rows[0]
+    const user = (await db('SELECT id,email,full_name,role,created_at,phone FROM users WHERE id=$1', [request.user.id])).rows[0]
     return { user: cleanUser(user) }
+  } catch (error) { return fail(reply, error) }
+})
+
+app.patch('/api/auth/password', { preHandler: requireUser }, async (request, reply) => {
+  const currentPassword = String(request.body?.current_password || '')
+  const newPassword = String(request.body?.new_password || '')
+  if (newPassword.length < 10 || newPassword.length > 200) return reply.code(400).send({ error: 'Your new password must contain 10 to 200 characters.' })
+  try {
+    const result = await db('SELECT password_hash FROM users WHERE id=$1 AND is_active=TRUE', [request.user.id])
+    if (!result.rowCount || !(await verifyPassword(currentPassword, result.rows[0].password_hash))) {
+      return reply.code(400).send({ error: 'Your current password is incorrect.' })
+    }
+    await db('UPDATE users SET password_hash=$1,updated_at=NOW() WHERE id=$2', [await hashPassword(newPassword), request.user.id])
+    await audit(request.user.id, 'account.password_changed', 'user', request.user.id)
+    return { ok: true }
   } catch (error) { return fail(reply, error) }
 })
 

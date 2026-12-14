@@ -59,6 +59,14 @@
     color-scheme: dark;
   }
 
+  .dark input:-webkit-autofill,
+  .dark input:-webkit-autofill:hover,
+  .dark input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f0f4ee;
+    -webkit-box-shadow: 0 0 0 1000px #29332b inset;
+    caret-color: #f0f4ee;
+  }
+
   .dark select option {
     background: #202720;
     color: #e9eee8;

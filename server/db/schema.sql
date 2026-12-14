@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
   email VARCHAR(254) NOT NULL UNIQUE,
   full_name VARCHAR(180) NOT NULL,
+  phone VARCHAR(32),
   password_hash TEXT NOT NULL,
   role VARCHAR(16) NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'admin')),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
