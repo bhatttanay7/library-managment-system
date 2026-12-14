@@ -47,7 +47,7 @@ function AuthProvider({ children }) {
     setUser(result.user)
     return result.user
   }
-  const signOut = () => { localStorage.removeItem('lms_token'); setUser(null); navigate('/register', { replace: true }); toast.success('Signed out') }
+  const signOut = () => { localStorage.removeItem('lms_token'); setUser(null); navigate('/login', { replace: true }); toast.success('Signed out') }
   return <AuthContext.Provider value={{ user, ready, signIn, signOut, setUser }}>{children}</AuthContext.Provider>
 }
 
@@ -72,14 +72,14 @@ function App() {
 function HomeRoute() {
   const { user, ready } = useAuth()
   if (!ready) return <Loading/>
-  return user ? <Dashboard/> : <Navigate to="/register" replace/>
+  return user ? <Dashboard/> : <Navigate to="/login" replace/>
 }
 
 function MemberOnly({ children }) {
   const { user, ready } = useAuth()
   const location = useLocation()
   if (!ready) return <Loading/>
-  if (!user) return <Navigate to="/register" state={{ from: location.pathname }} replace/>
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace/>
   if (user.role === 'admin') return <Navigate to="/" replace/>
   return children
 }
@@ -163,11 +163,11 @@ function Dashboard() {
 }
 
 function CatalogPage({ manage = false }) {
-  const { user } = useAuth(); const [q, setQ] = useState(''); const [genre, setGenre] = useState(''); const [page, setPage] = useState(1); const [genres, setGenres] = useState([]); const [adding, setAdding] = useState(false)
+  const { user } = useAuth(); const navigate = useNavigate(); const location = useLocation(); const [q, setQ] = useState(''); const [genre, setGenre] = useState(''); const [page, setPage] = useState(1); const [genres, setGenres] = useState([]); const [adding, setAdding] = useState(false)
   const { data, loading, error, reload } = usePaged('/books', { q, genre, page, limit: 12 })
   useEffect(() => { api('/genres').then(setGenres).catch(() => {}) }, [])
   const requestBook = async (book) => {
-    if (!user) { toast('Sign in to request this book'); return }
+    if (!user) { navigate('/login', { state: { from: location.pathname } }); return }
     try { await api('/loans', { method: 'POST', body: JSON.stringify({ book_id: book.id }) }); toast.success('Request sent. It is waiting for librarian approval.'); reload() }
     catch (err) { toast.error(err.message) }
   }
@@ -177,17 +177,17 @@ function CatalogPage({ manage = false }) {
   return <><PageHead eyebrow={manage ? 'Catalog management' : 'The collection'} title={manage ? 'Manage books' : 'Browse books'} description={`${data?.total?.toLocaleString() ?? '…'} books in the collection. Requests are checked against available copies.`} action={action}/>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><SearchField value={q} onChange={(value) => { setQ(value); setPage(1) }} placeholder="Find a title, author or ISBN"/><select value={genre} onChange={(event) => { setGenre(event.target.value); setPage(1) }} className="rounded-xl border border-[#e5e8e2] bg-white px-3 py-2.5 text-[11px] outline-none dark:border-[#354136] dark:bg-[#202720]"><option value="">All genres</option>{genres.map((item) => <option key={item}>{item}</option>)}</select></div>
     {error && <div className="mb-5 rounded-xl bg-[#f7eeeb] p-4 text-xs text-[#a2786d]">{error}</div>}
-    {loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div className="rounded-2xl border border-[#e9ebe6] bg-white p-4 dark:border-[#354136] dark:bg-[#202720]" key={i}><div className="shimmer mb-4 h-36 rounded-xl"/><div className="shimmer mb-2 h-4 w-2/3 rounded"/><div className="shimmer h-3 w-1/3 rounded"/></div>)}</div> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(data?.items || []).map((book, i) => <article key={book.id} className="fade-up rounded-2xl border border-[#e9ebe6] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-[#354136] dark:bg-[#202720]"><Link to={`/books/${book.id}`} className={`relative mb-4 flex h-[132px] items-center justify-center overflow-hidden rounded-xl ${palette[i % palette.length]}`}><div className="absolute left-0 top-0 h-full w-2 bg-black/5"/><div className="flex max-w-[70%] flex-col items-center text-center"><BookOpen size={22} className="mb-2 text-[#667568]/60"/><span className="text-[14px] font-semibold leading-tight tracking-tight text-[#3d493f]">{book.title}</span><span className="mt-1 text-[9px] text-[#738074]">{book.author}</span></div><span className="absolute right-3 top-3 rounded-full bg-white/75 px-2.5 py-1 text-[9px] text-[#687469]">{book.genre}</span></Link><div className="flex items-start justify-between gap-2"><div className="min-w-0"><Link to={`/books/${book.id}`} className="block truncate text-[12px] font-semibold hover:text-[#607967]">{book.title}</Link><div className="mt-1 text-[10px] text-[#8b918a]">{book.author} {book.published_year ? `· ${book.published_year}` : ''}</div></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] ${book.reservable_copies > 0 ? 'bg-[#eff4ee] text-[#628168]' : 'bg-[#f7eeeb] text-[#a2786d]'}`}>{book.reservable_copies > 0 ? `${book.reservable_copies} available` : 'Unavailable'}</span></div><div className="mt-4 flex items-center justify-between border-t border-[#f0f2ee] pt-3 text-[9px] text-[#969c95] dark:border-[#354136]"><span>{book.isbn || 'Catalog item'}</span><div className="flex gap-2">{manage ? <button onClick={() => archiveBook(book)} className="text-[#a2786d]">Remove</button> : <button disabled={!book.reservable_copies} onClick={() => requestBook(book)} className="font-medium text-[#536d58] disabled:text-[#a7aca5]">{user?.role === 'admin' ? 'Admin account' : 'Request book'}</button>}</div></div></article>)}</div>}
+    {loading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div className="rounded-2xl border border-[#e9ebe6] bg-white p-4 dark:border-[#354136] dark:bg-[#202720]" key={i}><div className="shimmer mb-4 h-36 rounded-xl"/><div className="shimmer mb-2 h-4 w-2/3 rounded"/><div className="shimmer h-3 w-1/3 rounded"/></div>)}</div> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{(data?.items || []).map((book, i) => <article key={book.id} className="fade-up rounded-2xl border border-[#e9ebe6] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-sm dark:border-[#354136] dark:bg-[#202720]"><Link to={`/books/${book.public_id}`} className={`relative mb-4 flex h-[132px] items-center justify-center overflow-hidden rounded-xl ${palette[i % palette.length]}`}><div className="absolute left-0 top-0 h-full w-2 bg-black/5"/><div className="flex max-w-[70%] flex-col items-center text-center"><BookOpen size={22} className="mb-2 text-[#667568]/60"/><span className="text-[14px] font-semibold leading-tight tracking-tight text-[#3d493f]">{book.title}</span><span className="mt-1 text-[9px] text-[#738074]">{book.author}</span></div><span className="absolute right-3 top-3 rounded-full bg-white/75 px-2.5 py-1 text-[9px] text-[#687469]">{book.genre}</span></Link><div className="flex items-start justify-between gap-2"><div className="min-w-0"><Link to={`/books/${book.public_id}`} className="block truncate text-[12px] font-semibold hover:text-[#607967]">{book.title}</Link><div className="mt-1 text-[10px] text-[#8b918a]">{book.author} {book.published_year ? `· ${book.published_year}` : ''}</div></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] ${book.reservable_copies > 0 ? 'bg-[#eff4ee] text-[#628168]' : 'bg-[#f7eeeb] text-[#a2786d]'}`}>{book.reservable_copies > 0 ? `${book.reservable_copies} available` : 'Unavailable'}</span></div><div className="mt-4 flex items-center justify-between border-t border-[#f0f2ee] pt-3 text-[9px] text-[#969c95] dark:border-[#354136]"><span>{book.isbn || 'Catalog item'}</span><div className="flex gap-2">{manage ? <button onClick={() => archiveBook(book)} className="text-[#a2786d]">Remove</button> : <button disabled={!book.reservable_copies} onClick={() => requestBook(book)} className="font-medium text-[#536d58] disabled:text-[#a7aca5]">{user?.role === 'admin' ? 'Admin account' : 'Request book'}</button>}</div></div></article>)}</div>}
     {!loading && !data?.items?.length && <Empty title="No books found" text="Try another search or genre."/>}<Pagination data={data} onPage={setPage}/>{adding && <BookModal close={() => setAdding(false)} submit={addBook}/>}
   </>
 }
 
 function BookDetail() {
-  const { id } = useParams(); const { user } = useAuth(); const [book, setBook] = useState(null); const [error, setError] = useState('')
+  const { id } = useParams(); const { user } = useAuth(); const navigate = useNavigate(); const location = useLocation(); const [book, setBook] = useState(null); const [error, setError] = useState('')
   useEffect(() => { api(`/books/${id}`).then(setBook).catch((err) => setError(err.message)) }, [id])
   if (error) return <Empty title="Book not found" text={error}/>
   if (!book) return <Loading/>
-  const reserve = async () => { try { await api('/loans', { method: 'POST', body: JSON.stringify({ book_id: book.id }) }); toast.success('Request sent and waiting for approval.') } catch (err) { toast.error(err.message) } }
+  const reserve = async () => { if (!user) { navigate('/login', { state: { from: location.pathname } }); return } try { await api('/loans', { method: 'POST', body: JSON.stringify({ book_id: book.id }) }); toast.success('Request sent and waiting for approval.') } catch (err) { toast.error(err.message) } }
   return <><Link to="/books" className="mb-5 inline-flex items-center gap-2 text-xs text-[#607967]"><ChevronLeft size={15}/> Back to books</Link><div className="grid gap-6 rounded-2xl border border-[#e9ebe6] bg-white p-5 dark:border-[#354136] dark:bg-[#202720] md:grid-cols-[240px_1fr] md:p-8"><div className={`grid min-h-[260px] place-items-center rounded-2xl ${palette[book.id % palette.length]}`}><BookOpen size={52} className="text-[#607967]"/></div><div className="flex flex-col items-start"><div className="mb-3 rounded-full bg-[#eff4ee] px-3 py-1 text-[10px] text-[#628168]">{book.genre}</div><h1 className="text-2xl font-semibold tracking-tight">{book.title}</h1><p className="mt-2 text-sm text-[#858b83]">by {book.author}{book.published_year ? ` · ${book.published_year}` : ''}</p>{book.description && <p className="mt-6 max-w-2xl text-sm leading-relaxed text-[#626a62] dark:text-[#b8c1b7]">{book.description}</p>}<div className="mt-8 flex flex-wrap items-center gap-3"><span className="text-xs text-[#858b83]">{book.reservable_copies} of {book.total_copies} copies available</span>{user?.role !== 'admin' && <Button disabled={!book.reservable_copies} onClick={reserve}>Request to borrow</Button>}</div></div></div></>
 }
 

@@ -207,8 +207,9 @@ app.get('/api/books', async (request, reply) => {
 })
 
 app.get('/api/books/:id', async (request, reply) => {
+  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(request.params.id)) return reply.code(404).send({ error: 'Book not found.' })
   try {
-    const result = await db(`SELECT b.*, GREATEST(0,b.available_copies-COALESCE(p.pending_count,0))::int AS reservable_copies FROM books b LEFT JOIN (SELECT book_id,COUNT(*)::int AS pending_count FROM loans WHERE status='pending' GROUP BY book_id) p ON p.book_id=b.id WHERE b.id=$1 AND b.is_active=TRUE`, [request.params.id])
+    const result = await db(`SELECT b.*, GREATEST(0,b.available_copies-COALESCE(p.pending_count,0))::int AS reservable_copies FROM books b LEFT JOIN (SELECT book_id,COUNT(*)::int AS pending_count FROM loans WHERE status='pending' GROUP BY book_id) p ON p.book_id=b.id WHERE b.public_id=$1::uuid AND b.is_active=TRUE`, [request.params.id])
     if (!result.rowCount) return reply.code(404).send({ error: 'Book not found.' })
     return result.rows[0]
   } catch (error) { return fail(reply, error) }

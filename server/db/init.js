@@ -28,6 +28,12 @@ const migrate = async () => {
     CREATE UNIQUE INDEX IF NOT EXISTS members_user_id_unique ON members(user_id);
     UPDATE users u SET phone=m.phone FROM members m WHERE m.user_id=u.id AND u.phone IS NULL AND m.phone IS NOT NULL;
 
+    ALTER TABLE books ADD COLUMN IF NOT EXISTS public_id UUID;
+    UPDATE books SET public_id=gen_random_uuid() WHERE public_id IS NULL;
+    ALTER TABLE books ALTER COLUMN public_id SET DEFAULT gen_random_uuid();
+    ALTER TABLE books ALTER COLUMN public_id SET NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS books_public_id_unique ON books(public_id);
+
     ALTER TABLE books ADD COLUMN IF NOT EXISTS description TEXT;
     ALTER TABLE books ADD COLUMN IF NOT EXISTS published_year SMALLINT;
     ALTER TABLE books ADD COLUMN IF NOT EXISTS cover_url TEXT;
